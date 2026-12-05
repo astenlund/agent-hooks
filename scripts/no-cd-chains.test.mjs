@@ -175,9 +175,9 @@ const allowed = [
 
 let failures = 0;
 const { CLAUDE_NO_CD_CHAINS: _, ...defaultEnv } = process.env;
-const spawnHook = (input, env) => {
+const spawnHook = (input, env, args = []) => {
   const started = Date.now();
-  const result = spawnSync(process.execPath, [hook], { input, env, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const result = spawnSync(process.execPath, [hook, ...args], { input, env, encoding: 'utf8', windowsHide: true, timeout: 10000 });
   return { ...result, ms: Date.now() - started };
 };
 const envelope = (command, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
@@ -211,6 +211,23 @@ for (const [name, env, expected] of switches) {
   const result = run('cd C:/Git/x && npm test', env);
   if (result.status !== expected) { failures++; console.log('WRONG SWITCH BEHAVIOR:', name, 'exit', result.status, 'expected', expected); }
 }
+// Codex names every shell call Bash but runs it through PowerShell on Windows, so with --host codex a Bash call is
+// parsed as PowerShell there: a backtick escape or a scriptblock no longer hides a directory change, and an
+// apostrophe inside a here-string no longer ends a quote. Each entry gives the exit code on Windows, then elsewhere.
+const hosts = [
+  ['codex, backtick escape before a directory change', 'Write-Host "done`n"; Set-Location ..; git status', ['--host', 'codex'], 2, 0],
+  ['codex, directory change in a scriptblock', 'Get-ChildItem -Directory | ForEach-Object { Set-Location $_.FullName; git status }', ['--host', 'codex'], 2, 0],
+  ['codex, apostrophe in a here-string', "git commit -m @'\nIt's fine; cd x && ls\n'@", ['--host', 'codex'], 0, 2],
+  ['codex, plain chain', 'Set-Location C:/Git/x; git status', ['--host', 'codex'], 2, 2],
+  ['no host, backtick escape before a directory change', 'Write-Host "done`n"; Set-Location ..; git status', [], 0, 0],
+  ['claude host, backtick escape before a directory change', 'Write-Host "done`n"; Set-Location ..; git status', ['--host', 'claude'], 0, 0],
+  ['host without a value, backtick escape before a directory change', 'Write-Host "done`n"; Set-Location ..; git status', ['--host'], 0, 0],
+];
+for (const [name, command, args, onWindows, elsewhere] of hosts) {
+  const expected = process.platform === 'win32' ? onWindows : elsewhere;
+  const result = spawnHook(envelope(command), defaultEnv, args);
+  if (result.status !== expected) { failures++; console.log('WRONG HOST BEHAVIOR:', name, 'exit', result.status, 'expected', expected); }
+}
 const envelopes = [
   ['non-shell tool', JSON.stringify({ tool_name: 'Read', tool_input: { file_path: 'cd x && ls' } })],
   ['inherited property as a tool name', JSON.stringify({ tool_name: 'constructor', tool_input: { command: 'cd x && ls' } })],
@@ -223,5 +240,5 @@ for (const [name, input] of envelopes) {
   const result = spawnHook(input, defaultEnv);
   if (result.status !== 0) { failures++; console.log('ENVELOPE NOT PASSED THROUGH:', name, 'exit', result.status); }
 }
-console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${switches.length} switch, ${envelopes.length} envelope cases; failures: ${failures}`);
+console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${switches.length} switch, ${hosts.length} host, ${envelopes.length} envelope cases; failures: ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

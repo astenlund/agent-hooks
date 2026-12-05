@@ -23,10 +23,10 @@
 // that writes a file with a code extension (.js, .ts, .py, .ps1, ...) is
 // refused, since it carries the script itself.
 // Exits 2 with the reason on stderr to block; exits 0 on no match or
-// malformed input (fail-open). Registered by the plugin's hooks/hooks.json;
-// self-test: node scripts/no-inline-scripts.test.mjs
-import { readFileSync } from 'node:fs';
-import { DIALECTS, baseName, commandWords, isOption, isRedirection, segments } from './shell-segments.mjs';
+// malformed input (fail-open). Registered by the plugin's hooks/hooks.json
+// and hooks/codex.json; self-test: node scripts/no-inline-scripts.test.mjs
+import { readShellCall } from './hook-input.mjs';
+import { baseName, commandWords, isOption, isRedirection, segments } from './shell-segments.mjs';
 
 const NODE_VALUE_OPTIONS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file', '-C', '--conditions']);
 const PYTHON_VALUE_OPTIONS = new Set(['-W', '-X', '-Q']);
@@ -177,11 +177,9 @@ function inspect(command, dialect) {
   return null;
 }
 
-let input;
-try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { process.exit(0); } // fail-open on an unexpected envelope
-const tool = input?.tool_name;
-if (typeof tool !== 'string' || !Object.hasOwn(DIALECTS, tool)) process.exit(0);
-const found = inspect(input.tool_input?.command, DIALECTS[tool]);
+const call = readShellCall();
+if (!call) process.exit(0);
+const found = inspect(call.command, call.dialect);
 if (!found) process.exit(0);
 process.stderr.write(`Blocked by no-inline-scripts hook (${found.rule}): ${found.snippet}\nWrite the script body to a file in your session's own scratch folder or the host's session scratchpad with the Write tool and run it by path. Use jq for a single JSON field pick, and keep a pwsh -Command or bash -c argument to one statement. Heredocs and pipes may carry plain data into a script run by path, never the script itself, and no inline fallback may be chained after a script file.\n`);
 process.exit(2);

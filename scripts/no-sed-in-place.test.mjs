@@ -140,9 +140,9 @@ const allowed = [
 
 let failures = 0;
 const { CLAUDE_NO_SED_IN_PLACE: _, ...defaultEnv } = process.env;
-const spawnHook = (input, env) => {
+const spawnHook = (input, env, args = []) => {
   const started = Date.now();
-  const result = spawnSync(process.execPath, [hook], { input, env, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const result = spawnSync(process.execPath, [hook, ...args], { input, env, encoding: 'utf8', windowsHide: true, timeout: 10000 });
   return { ...result, ms: Date.now() - started };
 };
 const envelope = (command, tool = 'Bash') => JSON.stringify({ tool_name: tool, tool_input: { command } });
@@ -182,6 +182,18 @@ for (const [name, env, expected] of switches) {
   const result = run("sed -i 's/a/b/' file.txt", env);
   if (result.status !== expected) { failures++; console.log('WRONG SWITCH BEHAVIOR:', name, 'exit', result.status, 'expected', expected); }
 }
+// Codex names every shell call Bash but runs it through PowerShell on Windows, so with --host codex a Bash call is
+// parsed as PowerShell there, and a backtick escape no longer hides the sed after it. Each entry gives the exit code
+// on Windows, then elsewhere.
+const hosts = [
+  ['codex, backtick escape before sed -i', "Write-Host \"a`t\"; sed -i 's/a/b/' file.txt", ['--host', 'codex'], 2, 0],
+  ['no host, backtick escape before sed -i', "Write-Host \"a`t\"; sed -i 's/a/b/' file.txt", [], 0, 0],
+];
+for (const [name, command, args, onWindows, elsewhere] of hosts) {
+  const expected = process.platform === 'win32' ? onWindows : elsewhere;
+  const result = spawnHook(envelope(command), defaultEnv, args);
+  if (result.status !== expected) { failures++; console.log('WRONG HOST BEHAVIOR:', name, 'exit', result.status, 'expected', expected); }
+}
 const envelopes = [
   ['non-shell tool', JSON.stringify({ tool_name: 'Read', tool_input: { file_path: "sed -i 's/a/b/' x" } })],
   ['inherited property as a tool name', JSON.stringify({ tool_name: 'constructor', tool_input: { command: "sed -i 's/a/b/' x" } })],
@@ -194,5 +206,5 @@ for (const [name, input] of envelopes) {
   const result = spawnHook(input, defaultEnv);
   if (result.status !== 0) { failures++; console.log('ENVELOPE NOT PASSED THROUGH:', name, 'exit', result.status); }
 }
-console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${switches.length} switch, ${envelopes.length} envelope cases; failures: ${failures}`);
+console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${switches.length} switch, ${hosts.length} host, ${envelopes.length} envelope cases; failures: ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

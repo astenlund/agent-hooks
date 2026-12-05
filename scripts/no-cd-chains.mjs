@@ -10,10 +10,10 @@
 // change rather than something alongside it. Active unless
 // CLAUDE_NO_CD_CHAINS is 0 or false. Exits 2 with the reason on stderr to
 // block; exits 0 on no match, when switched off, or on malformed input
-// (fail-open). Registered by the plugin's hooks/hooks.json; self-test:
-// node scripts/no-cd-chains.test.mjs
-import { readFileSync } from 'node:fs';
-import { DIALECTS, baseName, commandWords, segments } from './shell-segments.mjs';
+// (fail-open). Registered by the plugin's hooks/hooks.json and hooks/codex.json;
+// self-test: node scripts/no-cd-chains.test.mjs
+import { readShellCall } from './hook-input.mjs';
+import { baseName, commandWords, segments } from './shell-segments.mjs';
 
 const DIRECTORY_CHANGES = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location']);
 const DISABLED_VALUES = new Set(['0', 'false']);
@@ -42,12 +42,10 @@ function inspect(command, dialect) {
   return change.words.join(' ').slice(0, 120);
 }
 
-let input;
-try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { process.exit(0); } // fail-open on an unexpected envelope
+const call = readShellCall();
+if (!call) process.exit(0);
 if (DISABLED_VALUES.has(String(process.env.CLAUDE_NO_CD_CHAINS ?? '').trim().toLowerCase())) process.exit(0);
-const tool = input?.tool_name;
-if (typeof tool !== 'string' || !Object.hasOwn(DIALECTS, tool)) process.exit(0);
-const snippet = inspect(input.tool_input?.command, DIALECTS[tool]);
+const snippet = inspect(call.command, call.dialect);
 if (snippet === null) process.exit(0);
 process.stderr.write(`Blocked by no-cd-chains hook (directory change combined with other commands): ${snippet}\nPass full paths to the command instead, or use git -C <dir> for Git, so the working directory never drifts. Only a bare directory change, the whole command on its own, is allowed, for restoring a drifted working directory.\n`);
 process.exit(2);

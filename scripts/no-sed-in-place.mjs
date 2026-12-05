@@ -12,10 +12,10 @@
 // platforms pass everything. Active unless CLAUDE_NO_SED_IN_PLACE is 0 or
 // false. Exits 2 with the reason on stderr to block; exits 0 on no match,
 // when switched off, off Windows, or on malformed input (fail-open).
-// Registered by the plugin's hooks/hooks.json; self-test:
+// Registered by the plugin's hooks/hooks.json and hooks/codex.json; self-test:
 // node scripts/no-sed-in-place.test.mjs
-import { readFileSync } from 'node:fs';
-import { DIALECTS, baseName, commandWords, segments } from './shell-segments.mjs';
+import { readShellCall } from './hook-input.mjs';
+import { baseName, commandWords, segments } from './shell-segments.mjs';
 
 const SEDS = new Set(['sed', 'gsed']);
 const FIND_ACTIONS = new Set(['-exec', '-execdir', '-ok', '-okdir']);
@@ -101,13 +101,11 @@ function inspect(command, dialect) {
   return found ? found.words.join(' ').slice(0, 120) : null;
 }
 
-let input;
-try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { process.exit(0); } // fail-open on an unexpected envelope
+const call = readShellCall();
+if (!call) process.exit(0);
 if (process.platform !== 'win32') process.exit(0);
 if (DISABLED_VALUES.has(String(process.env.CLAUDE_NO_SED_IN_PLACE ?? '').trim().toLowerCase())) process.exit(0);
-const tool = input?.tool_name;
-if (typeof tool !== 'string' || !Object.hasOwn(DIALECTS, tool)) process.exit(0);
-const snippet = inspect(input.tool_input?.command, DIALECTS[tool]);
+const snippet = inspect(call.command, call.dialect);
 if (snippet === null) process.exit(0);
 process.stderr.write(`Blocked by no-sed-in-place hook (in-place sed edit in text mode): ${snippet}\nGit Bash sed reads in text mode, so sed -i rewrites a CRLF file to LF even when nothing is substituted. Make the edit with the Edit tool. When the edit involves an escape sequence the Edit tool would decode, write a byte-level script to a file and run it by path, building each backslash from its code point (chr(92), [char]92, String.fromCharCode(92)) rather than typing it. sed -b -i keeps every CR, but then a pattern anchored on $ must match the CR explicitly.\n`);
 process.exit(2);

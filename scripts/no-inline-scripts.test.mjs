@@ -334,11 +334,21 @@ const allowed = [
   "cat < C:/x/src/app.ts <<'EOF'\ndata\nEOF",
 ];
 
+// Codex names every shell call Bash but runs it through PowerShell on Windows, so with --host codex a Bash call is
+// parsed as PowerShell there, and a backtick escape no longer hides the interpreter after it. Each entry gives the
+// exit code on Windows, then elsewhere.
+const hosts = [
+  ['codex, backtick escape before node -e', 'Write-Host "a`t"; node -e "console.log(1)"', ['--host', 'codex'], 2, 0],
+  ['codex, here-string piped to node', "@'\nconsole.log(1); console.log(2)\n'@ | node -", ['--host', 'codex'], 2, 2],
+  ['codex, script run by path', 'Write-Host "a`t"; node C:/Git/x/run.mjs', ['--host', 'codex'], 0, 0],
+  ['no host, backtick escape before node -e', 'Write-Host "a`t"; node -e "console.log(1)"', [], 0, 0],
+];
+
 let failures = 0;
-const run = entry => {
+const run = (entry, args = []) => {
   const [command, tool] = Array.isArray(entry) ? entry : [entry, 'Bash'];
   const started = Date.now();
-  const result = spawnSync(process.execPath, [hook], { input: JSON.stringify({ tool_name: tool, tool_input: { command } }), encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const result = spawnSync(process.execPath, [hook, ...args], { input: JSON.stringify({ tool_name: tool, tool_input: { command } }), encoding: 'utf8', windowsHide: true, timeout: 10000 });
   return { ...result, ms: Date.now() - started };
 };
 for (const entry of [...blocked, ...encountered]) {
@@ -354,6 +364,11 @@ for (const entry of allowed) {
 // The refusal names a session-owned scratch folder and mentions no .tmp/ path.
 const advice = run('node -e "1"').stderr;
 if (!advice.includes("session's own scratch folder") || advice.includes('.tmp/')) { failures++; console.log('STALE LOCATION ADVICE:', JSON.stringify(advice)); }
+for (const [name, command, args, onWindows, elsewhere] of hosts) {
+  const expected = process.platform === 'win32' ? onWindows : elsewhere;
+  const result = run(command, args);
+  if (result.status !== expected) { failures++; console.log('WRONG HOST BEHAVIOR:', name, 'exit', result.status, 'expected', expected); }
+}
 const envelopes = [
   ['non-shell tool', JSON.stringify({ tool_name: 'Read', tool_input: { file_path: 'node -e' } })],
   ['inherited property as a tool name', JSON.stringify({ tool_name: 'constructor', tool_input: { command: 'node -e 1' } })],
@@ -366,5 +381,5 @@ for (const [name, input] of envelopes) {
   const result = spawnSync(process.execPath, [hook], { input, encoding: 'utf8', windowsHide: true, timeout: 10000 });
   if (result.status !== 0) { failures++; console.log('ENVELOPE NOT PASSED THROUGH:', name, 'exit', result.status); }
 }
-console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${envelopes.length} envelope cases; failures: ${failures}`);
+console.log(`${blocked.length} blocked, ${encountered.length} encountered, ${allowed.length} allowed, ${hosts.length} host, ${envelopes.length} envelope cases; failures: ${failures}`);
 process.exit(failures === 0 ? 0 : 1);

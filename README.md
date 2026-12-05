@@ -1,6 +1,6 @@
 # Agent Hooks
 
-Claude Code hooks for disciplined agent sessions, packaged as a plugin so they register themselves and, with the marketplace's `autoUpdate` enabled, update at startup. Four hooks ship: `no-inline-scripts` refuses inline interpreter bodies in Bash and PowerShell calls, `no-cd-chains` refuses a directory change combined with other commands, `no-sed-in-place` refuses an in-place `sed` edit in text mode on Windows, and `context-warn` warns as session context usage reaches 50% and each further 10% band, once for the band reached when usage jumps past several.
+Claude Code and Codex hooks for disciplined agent sessions, packaged as a plugin so they register themselves and, with the marketplace's `autoUpdate` enabled on Claude Code, update at startup. Four hooks ship: `no-inline-scripts` refuses inline interpreter bodies in Bash and PowerShell calls, `no-cd-chains` refuses a directory change combined with other commands, `no-sed-in-place` refuses an in-place `sed` edit in text mode on Windows, and `context-warn` warns as session context usage reaches 50% and each further 10% band, once for the band reached when usage jumps past several. On Codex the first three run on every shell call; `context-warn` reads Claude Code's transcript format, so it runs on Claude Code only.
 
 ## Threat model
 
@@ -16,6 +16,15 @@ claude plugin install agent-hooks@astenlund
 ```
 
 Restart Claude Code after installing. With `autoUpdate` enabled on the marketplace, later releases are picked up at the next startup. To verify that `no-inline-scripts` is live, ask for a Bash call such as `node -e "1"` and expect it to be refused with the hook's message; likewise `cd .. && ls` for `no-cd-chains` and, on Windows, `sed -i 's/a/b/' x.txt` for `no-sed-in-place`. `context-warn` shows itself the first time a session passes half its window.
+
+On Codex:
+
+```
+codex plugin marketplace add astenlund/nightshift
+codex plugin add agent-hooks@astenlund
+```
+
+Codex runs a plugin's hooks only after you trust them, so open `/hooks` in an interactive Codex session once and trust the three `agent-hooks` hooks; until then Codex runs the commands they would refuse. Codex then refuses a matching shell call and passes the hook's reason to the model. `codex plugin marketplace upgrade astenlund` refreshes the marketplace snapshot; whether that alone moves an installed plugin to a newer release is not yet verified. Codex sends every shell call to the hooks under the tool name `Bash`, but on Windows it runs each call through PowerShell, so there the hooks parse a Codex call as PowerShell: a backtick is an escape, a backslash is a path separator, and a `{ scriptblock }` nests commands. On other platforms they parse it as Bash.
 
 ## no-inline-scripts
 
@@ -69,7 +78,7 @@ The values `0` and `false` (in any letter case, ignoring surrounding whitespace)
 
 ## context-warn
 
-A `UserPromptSubmit` hook that warns when session context usage crosses 50% of the model window, then again at each higher 10% band. Reasoning quality tends to degrade past the halfway mark; the warning nudges toward `/compact` or a fresh session at a natural boundary.
+A `UserPromptSubmit` hook, registered on Claude Code only, that warns when session context usage crosses 50% of the model window, then again at each higher 10% band. Reasoning quality tends to degrade past the halfway mark; the warning nudges toward `/compact` or a fresh session at a natural boundary.
 
 It reads the tail of the session transcript (the path arrives on stdin), takes the latest assistant usage record, and computes context occupancy as `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Warned bands are deduplicated per session in a temp state file; compaction lowers the state so a re-crossing warns again. Fail-silent: any error exits 0 with no output, so the hook can never degrade a session.
 
@@ -92,9 +101,10 @@ node scripts/no-inline-scripts.test.mjs
 node scripts/no-cd-chains.test.mjs
 node scripts/no-sed-in-place.test.mjs
 node scripts/context-warn.test.mjs
+node scripts/package.test.mjs
 ```
 
-The first three spawn their hook by path with Bash and PowerShell tool envelopes for every blocked, encountered and allowed shape, check the exit code (and, for blocked and encountered shapes, the stderr marker wherever a refusal is expected), and fail any case in those tables slower than two seconds; the `no-cd-chains` and `no-sed-in-place` tests also check that their switch turns the hook off, and the `no-sed-in-place` test expects every case to pass off Windows. The last writes transcripts with usage records into an isolated temp directory and checks when the warning fires, including band deduplication, compaction and the window override. CI runs all four on Windows, and the `no-sed-in-place` test on Linux as well. Every release that changes `hooks` or `scripts` needs a version increase in `.claude-plugin/plugin.json`, since the marketplace update check compares that field.
+The first three spawn their hook by path with Bash and PowerShell tool envelopes for every blocked, encountered and allowed shape, check the exit code (and, for blocked and encountered shapes, the stderr marker wherever a refusal is expected), and fail any case in those tables slower than two seconds; they also run Codex-style calls with `--host codex`, which expect PowerShell parsing on Windows and Bash parsing elsewhere. The `no-cd-chains` and `no-sed-in-place` tests also check that their switch turns the hook off, and the `no-sed-in-place` test expects every case to pass off Windows. The fourth writes transcripts with usage records into an isolated temp directory and checks when the warning fires, including band deduplication, compaction and the window override. The last checks the packaging: both plugin manifests carry the same version, and `hooks/codex.json` registers the same `PreToolUse` scripts as `hooks/hooks.json`, each with `--host codex`. CI runs all five on Windows, and the `no-sed-in-place` test on Linux as well. Every release that changes `hooks` or `scripts` needs a version increase in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, since each host's update check compares its own manifest's version.
 
 To check a parsing change against real use, replay your own Claude Code history through the hooks in the checkout. Both tools take a run name (lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit and not ending in `.`, so that no two names share a folder on Windows) and keep their files in `.tmp/<run>/`, since the output holds commands from your sessions and `.tmp/` is git-ignored: the miner creates the folder and its corpus, and the replay reads the corpus mined under the same name. Give each run its own name:
 

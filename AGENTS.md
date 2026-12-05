@@ -2,7 +2,7 @@
 
 ## What this is
 
-A Claude Code plugin (`agent-hooks`, published through the `astenlund` marketplace) shipping four hooks: `no-inline-scripts`, `no-cd-chains` and `no-sed-in-place` (PreToolUse on the Bash and PowerShell tools) and `context-warn` (UserPromptSubmit). `README.md` is the authoritative description of each hook's blocked and allowed shapes, switches and failure behavior; keep it in step with any behavior change. Its Threat model section decides what a hook should catch: forms models write by reflex, not deliberate evasion, without refusing ordinary commands. Quote that section in every review brief so findings are ranked by it, and answer a reported slip by adding the command to the hook's `encountered` table with the narrowest fix that catches it.
+A Claude Code and Codex plugin (`agent-hooks`, published through the `astenlund` marketplace) shipping four hooks: `no-inline-scripts`, `no-cd-chains` and `no-sed-in-place` (PreToolUse on the Bash and PowerShell tools, and on Codex's shell calls) and `context-warn` (UserPromptSubmit, Claude Code only). `README.md` is the authoritative description of each hook's blocked and allowed shapes, switches and failure behavior; keep it in step with any behavior change. Its Threat model section decides what a hook should catch: forms models write by reflex, not deliberate evasion, without refusing ordinary commands. Quote that section in every review brief so findings are ranked by it, and answer a reported slip by adding the command to the hook's `encountered` table with the narrowest fix that catches it.
 
 ## Inbox
 
@@ -10,16 +10,17 @@ A Claude Code plugin (`agent-hooks`, published through the `astenlund` marketpla
 
 ## Commands
 
-Node 22 or later, built-in modules only; there is no `package.json`, build step or linter. Run every self-test from the repository root after any edit (CI runs the same four on Windows, each as its own step in `.github/workflows/ci.yml`, so a new hook's test needs a step there; `no-sed-in-place.test.mjs` also runs on Linux):
+Node 22 or later, built-in modules only; there is no `package.json`, build step or linter. Run every self-test from the repository root after any edit (CI runs the same five on Windows, each as its own step in `.github/workflows/ci.yml`, so a new hook's test needs a step there; `no-sed-in-place.test.mjs` also runs on Linux):
 
 ```
 node scripts/no-inline-scripts.test.mjs
 node scripts/no-cd-chains.test.mjs
 node scripts/no-sed-in-place.test.mjs
 node scripts/context-warn.test.mjs
+node scripts/package.test.mjs
 ```
 
-The three PreToolUse tests are table-driven (`blocked`, `encountered` and `allowed` arrays, where `encountered` holds real commands from session transcripts, paths and identifiers generalized, and an entry is a command string for the Bash tool or a `[command, 'PowerShell']` pair, plus `envelopes` and, in `no-cd-chains` and `no-sed-in-place`, `switches`); `no-sed-in-place` only refuses on Windows, so its test expects every case to pass elsewhere; `context-warn.test.mjs` is a sequence of named `expect` scenarios. The PreToolUse tests fail any `blocked`, `encountered` or `allowed` case slower than two seconds, and none of the tests has a single-case filter. To probe one command, pipe a tool envelope into the hook directly from the Bash tool and read its exit code (2 = blocked, 0 = allowed):
+The three PreToolUse tests are table-driven (`blocked`, `encountered` and `allowed` arrays, where `encountered` holds real commands from session transcripts, paths and identifiers generalized, and an entry is a command string for the Bash tool or a `[command, 'PowerShell']` pair, plus `hosts`, whose entries run the hook with arguments such as `--host codex` and give the expected exit code on Windows and elsewhere, `envelopes` and, in `no-cd-chains` and `no-sed-in-place`, `switches`); `no-sed-in-place` only refuses on Windows, so its test expects every case to pass elsewhere; `context-warn.test.mjs` is a sequence of named `expect` scenarios; `package.test.mjs` checks that the two plugin manifests carry the same version and that `hooks/codex.json` registers the same PreToolUse scripts as `hooks/hooks.json`, each with `--host codex`. The PreToolUse tests fail any `blocked`, `encountered` or `allowed` case slower than two seconds, and none of the tests has a single-case filter. To probe one command, pipe a tool envelope into the hook directly from the Bash tool and read its exit code (2 = blocked, 0 = allowed):
 
 ```
 echo '{"tool_name":"Bash","tool_input":{"command":"cd x && ls"}}' | env -u CLAUDE_NO_CD_CHAINS node scripts/no-cd-chains.mjs; echo $?
@@ -33,14 +34,16 @@ These hooks are typically installed and active in the session working on them, s
 
 ## Architecture
 
-- `hooks/hooks.json` registers each script as `node "${CLAUDE_PLUGIN_ROOT}/scripts/<hook>.mjs"`. The PreToolUse hooks read the tool envelope as JSON on stdin, block by exiting 2 with the reason on stderr, and fail open (malformed input or another tool's envelope exits 0). `context-warn` reads the UserPromptSubmit payload (`session_id`, `transcript_path`), never blocks, warns by printing a `{"systemMessage": ...}` JSON object on stdout, and fails silent (any error exits 0 with no output).
+- `hooks/hooks.json` registers each script for Claude Code as `node "${CLAUDE_PLUGIN_ROOT}/scripts/<hook>.mjs"`, and `.claude-plugin/plugin.json` is its manifest. Codex reads `.codex-plugin/plugin.json` ahead of the Claude manifest, and that manifest points at `hooks/codex.json`, which registers only the PreToolUse scripts, each with `--host codex`; Codex sets `CLAUDE_PLUGIN_ROOT` for plugin hooks too. The PreToolUse hooks read the tool envelope through `scripts/hook-input.mjs`, block by exiting 2 with the reason on stderr, and fail open (malformed input or another tool's envelope exits 0). `hook-input.mjs` picks the parser dialect from the tool name, except that a Codex call on Windows is parsed as PowerShell: Codex names every shell call `Bash`, but on Windows it runs each one through PowerShell. `context-warn` reads the UserPromptSubmit payload (`session_id`, `transcript_path`), never blocks, warns by printing a `{"systemMessage": ...}` JSON object on stdout, and fails silent (any error exits 0 with no output).
 - `scripts/shell-segments.mjs` is the shared parser for the PreToolUse hooks. `segments(command, DIALECTS[tool])` splits a command into segments of shell words in the tool's dialect, cutting at unquoted pipes, `;`, `&&`, `||`, `&`, newlines and bare `( ... )` groups; a substitution (`$(...)` or backticks, inside double quotes too) or a PowerShell scriptblock, `@(...)` or argument group yields its own segments while the enclosing segment continues around it. The dialects differ in escaping: Bash uses a backslash; PowerShell uses a backtick and treats a backslash as a path separator. Backticks substitute only in Bash, and braces open scriptblocks only in PowerShell. A substitution's segments are emitted before the segment containing it. Each segment carries `scope` (its enclosing frame), `pipedIn` and `stdinFed`; each frame records `parent` and `owner`. `commandWords` strips keywords, assignments and wrappers (`env`, `sudo`, `timeout`, `xargs`, ...) to reach the real command word.
 - `no-inline-scripts.mjs` classifies each segment's command word as an interpreter and counts statements in `-c`/`-Command` bodies the way the receiving interpreter reads them; it also refuses a heredoc-fed `cat` or `tee` segment whose output file has a code extension. `no-cd-chains.mjs` finds a directory-change segment anywhere in the command and refuses unless every other segment sits in a frame that segment's own words opened (its arguments), using the frame tree. `no-sed-in-place.mjs` checks every segment whose command word is `sed` or `gsed`, and every command list a `find` segment runs through `-exec`, `-execdir`, `-ok` or `-okdir`, for an in-place option outside binary mode, skipping the values of `-e`, `-f`, `-l` and `-V` and of `--expression`, `--file` and `--line-length`; it exits 0 off Windows.
 - `context-warn.mjs` reads the transcript tail for the latest assistant usage record and deduplicates warned bands per session in a temp-dir state file; the window comes from `CLAUDE_CTX_WARN_WINDOW` (default 1M).
 
 ## Releasing
 
-Every release that changes `hooks/` or `scripts/` needs a version bump in `.claude-plugin/plugin.json`: the marketplace update check compares that field, so without it installed copies never update.
+Every release that changes `hooks/` or `scripts/` needs a version bump in both `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, which `package.test.mjs` keeps equal: each host's update check compares its own manifest's version, so without the bump installed copies never update.
+
+The plugin's entry in the `astenlund` marketplace lives in the nightshift repository's `.claude-plugin/marketplace.json`, which both hosts read. Its source must be a kind that both hosts parse, such as `{"source": "url", "url": "https://github.com/astenlund/agent-hooks.git"}`, because Codex does not parse the `github` kind.
 
 ## Ideas
 
