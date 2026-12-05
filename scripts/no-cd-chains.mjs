@@ -1,4 +1,4 @@
-// PreToolUse hook (matcher: Bash|PowerShell): refuse a command that contains
+// PreToolUse hook (matcher: Bash|PowerShell on Claude Code, Bash on Codex): refuse a command that contains
 // a directory change (cd, pushd, chdir, Set-Location, sl, Push-Location)
 // alongside anything else, so the working directory never drifts behind the
 // agent's back. Only a bare directory change, the whole command on its own,

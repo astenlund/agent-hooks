@@ -1,4 +1,4 @@
-// PreToolUse hook (matcher: Bash|PowerShell): on Windows, refuse an in-place
+// PreToolUse hook (matcher: Bash|PowerShell on Claude Code, Bash on Codex): on Windows, refuse an in-place
 // sed edit in text mode. Git Bash sed reads in text mode, so sed -i drops
 // each line's trailing CR, rewriting a CRLF file to LF even when nothing matches.
 // The command is split by shell-segments.mjs, so sed is found behind
@@ -107,5 +107,5 @@ if (process.platform !== 'win32') process.exit(0);
 if (DISABLED_VALUES.has(String(process.env.CLAUDE_NO_SED_IN_PLACE ?? '').trim().toLowerCase())) process.exit(0);
 const snippet = inspect(call.command, call.dialect);
 if (snippet === null) process.exit(0);
-process.stderr.write(`Blocked by no-sed-in-place hook (in-place sed edit in text mode): ${snippet}\nGit Bash sed reads in text mode, so sed -i rewrites a CRLF file to LF even when nothing is substituted. Make the edit with the Edit tool. When the edit involves an escape sequence the Edit tool would decode, write a byte-level script to a file and run it by path, building each backslash from its code point (chr(92), [char]92, String.fromCharCode(92)) rather than typing it. sed -b -i keeps every CR, but then a pattern anchored on $ must match the CR explicitly.\n`);
+process.stderr.write(`Blocked by no-sed-in-place hook (in-place sed edit in text mode): ${snippet}\nGit Bash sed reads in text mode, so sed -i rewrites a CRLF file to LF even when nothing is substituted. Make the edit with the Edit tool (apply_patch on Codex). When the edit involves an escape sequence the Edit tool would decode, write a byte-level script to a file and run it by path, building each backslash from its code point (chr(92), [char]92, String.fromCharCode(92)) rather than typing it. sed -b -i keeps every CR, but then a pattern anchored on $ must match the CR explicitly.\n`);
 process.exit(2);
