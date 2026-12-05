@@ -15,7 +15,7 @@ const scripts = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
 // fast; each pattern names every command word its hook classifies, as listed at the top of the hook's script.
 const HOOKS = {
   'no-cd-chains': /\b(?:cd|pushd|chdir|set-location|sl|push-location)\b/i,
-  'no-inline-scripts': /\b(?:node|nodejs|bun|deno|python(?:3(?:\.\d+)?)?|py|bash|sh|zsh|pwsh|powershell)\b/i,
+  'no-inline-scripts': /\b(?:node|nodejs|bun|deno|python(?:3(?:\.\d+)?)?|py|bash|sh|zsh|pwsh|powershell|cat|tee)\b/i,
   'no-sed-in-place': /\bg?sed\b/i,
 };
 const CONCURRENCY = 12;
