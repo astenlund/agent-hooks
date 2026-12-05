@@ -19,7 +19,9 @@
 // handed to a shell is not a script body; the statement and length limits
 // are a mechanical floor, not approval of everything that fits under them.
 // A segment with a script argument passes, including a plain-data heredoc
-// or pipe feeding that script.
+// or pipe feeding that script. A heredoc or herestring fed to cat or tee
+// that writes a file with a code extension (.js, .ts, .py, .ps1, ...) is
+// refused, since it carries the script itself.
 // Exits 2 with the reason on stderr to block; exits 0 on no match or
 // malformed input (fail-open). Registered by the plugin's hooks/hooks.json;
 // self-test: node scripts/no-inline-scripts.test.mjs
@@ -42,6 +44,38 @@ const PWSH_VALUE_OPTIONS = {
 // character, and whether a single & separates statements (bash) or calls (pwsh).
 const BODY_SYNTAX = { shell: { escape: '\\', ampersand: true }, pwsh: { escape: '`', ampersand: false } };
 const BODY_LIMIT = 200;
+// Extensions of files that hold a program, so a heredoc written into one carries a script body.
+const CODE_EXTENSIONS = new Set(['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'py', 'pyw', 'ps1', 'psm1', 'sh', 'bash', 'zsh', 'rb', 'pl', 'php', 'cs', 'fs', 'go', 'rs', 'java', 'kt', 'swift', 'lua']);
+const isCodeFile = path => CODE_EXTENSIONS.has(/\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase());
+
+// The files a cat or tee segment writes: the target of each output redirection, and tee's file arguments.
+function writtenFiles(name, args) {
+  const files = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    const attached = /^(?:\d*|&)>>?(.*)$/.exec(arg);
+    if (attached) {
+      const target = attached[1] === '' ? args[++index] : attached[1];
+      if (target !== undefined && !target.startsWith('&')) files.push(target);
+      continue;
+    }
+    if (/^\d*<$/.test(arg)) { index++; continue; } // an input redirection's file is read, not written
+    if (name === 'tee' && !isOption(arg) && !isRedirection(arg)) files.push(arg);
+  }
+
+  return files;
+}
+
+// A heredoc or herestring fed to cat or tee that writes a code file carries the script itself, not data for one.
+function classifyHeredocWrite(segment) {
+  if (!segment.stdinFed) return null;
+  const words = commandWords(segment.words);
+  const name = baseName(words[0] ?? '');
+  if (name !== 'cat' && name !== 'tee') return null;
+  const target = writtenFiles(name, words.slice(1)).find(isCodeFile);
+
+  return target === undefined ? null : `${name} writing a script file from a heredoc (${target})`;
+}
 
 // pwsh resolves a switch from a documented alias or any unambiguous prefix of its name.
 const isPwshSwitch = (arg, name, aliases) => { const key = arg.slice(1).toLowerCase(); return aliases.includes(key) || (key.length >= 2 && name.startsWith(key)); };
@@ -137,7 +171,7 @@ function classify(segment) {
 function inspect(command, dialect) {
   if (typeof command !== 'string') return null;
   for (const segment of segments(command, dialect)) {
-    const rule = classify(segment);
+    const rule = classify(segment) ?? classifyHeredocWrite(segment);
     if (rule) return { rule, snippet: segment.words.join(' ').slice(0, 120) };
   }
   return null;

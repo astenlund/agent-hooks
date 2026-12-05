@@ -141,6 +141,12 @@ const blocked = [
   "pwsh -NoProfile -Command 'Write-Host \"a\\\"; Get-Date'",
   "bash -c 'echo \"a`\"; echo b'",
   // the same shapes issued through the PowerShell tool, in its dialect
+  "cat <<'EOF' > fix.py\nprint(1)\nEOF",
+  'cat >fix.js <<EOF\nconsole.log(1)\nEOF',
+  "tee fix.sh <<'EOF'\necho a\nEOF",
+  "tee -a run.ps1 > /dev/null <<'EOF'\nWrite-Host a\nEOF",
+  "cat 1>> lib/x.test.ts <<'EOF'\ntest()\nEOF",
+  'cat > fix.py <<< "print(1)"',
   ['node -e "const a = 1; console.log(a)"', 'PowerShell'],
   ['C:\\tools\\node.exe -e "1"', 'PowerShell'],
   ['& "C:\\Python312\\python.exe" -c "print(1)"', 'PowerShell'],
@@ -193,6 +199,12 @@ const encountered = [
   ["pwsh -NoProfile -Command '. C:/x/scripts/Presence.ps1; Get-Reading | ConvertTo-Json -Compress'", 'PowerShell'],
   ['Get-Item C:/x/state/Index.json | Select-Object Length, LastWriteTime; python -I -c "print(1)"', 'PowerShell'],
   ['node -p "Object.keys(JSON.parse(require(\'fs\').readFileSync(\'C:/Git/x/.tmp/status.out\',\'utf8\')))"', 'PowerShell'],
+  "cat >> C:/Git/x/runtime/test/live/probe.test.ts <<'EOF'\n\ntest('reads the file', () => {\n  expect(read()).toBe(1);\n});\nEOF",
+  "cat >> C:/Git/x/tests/runtime-closing.test.js <<'EOF'\n\ntest('closes', () => {\n  assert.equal(close(), true);\n});\nEOF",
+  "cat > C:/Git/x/.tmp/ready-1/edit-codec.mjs <<'EOF'\nimport { readFileSync } from 'node:fs';\nconsole.log(readFileSync(process.argv[2], 'utf8').length);\nEOF",
+  "cat > \"C:/Users/me/AppData/Local/Temp/claude/s/1/scratchpad/edit-state.ps1\" <<'EOF'\n$state = Get-Content $args[0] | ConvertFrom-Json\n$state | ConvertTo-Json\nEOF",
+  "mkdir -p C:/x/.tmp/review; cat > C:/x/.tmp/review/run.ps1 <<'EOF'\nparam([string]$Name)\nWrite-Host $Name\nEOF",
+  "cat > C:/x/.tmp/a1/impl/edit_workflow.py << 'EOF'\nimport sys\nprint(open(sys.argv[1]).read())\nEOF\nC:/x/tools/python.exe -I C:/x/.tmp/a1/impl/edit_workflow.py C:/x/workflow.md",
 ];
 const allowed = [
   'node --test tests/setup.test.js',
@@ -310,6 +322,16 @@ const allowed = [
   ['Write-Host "a`nb"; node build.js', 'PowerShell'],
   ['Write-Host (Get-Date) -ForegroundColor Red; node build.js', 'PowerShell'],
   ['if ($x) { node build.js } elseif ($y) { python check.py }', 'PowerShell'],
+  "cat >> C:/Git/x/.nightshift/QUICK_WINS.md <<'EOF'\n\n### An entry\n\nText.\nEOF",
+  "cat > C:/Git/x/.tmp/run/dispose.json <<'EOF'\n{\"action\":\"dispose\"}\nEOF",
+  "r=C:/Git/x; cat > $r/.tmp/run/commit.txt <<'EOF'\nfix(x): subject\nEOF",
+  "cat > /dev/null <<'EOF'\nnotes\nEOF",
+  "cat > C:/x/.tmp/push/tail.js.txt << 'EOF'\nconsole.log(1);\nEOF",
+  "cat <<'EOF' > C:/x/.tmp/notes.md\ntext\nEOF",
+  "tee -a C:/x/.tmp/log.txt <<'EOF'\nline\nEOF",
+  'cat C:/x/src/app.ts > C:/x/.tmp/copy.ts',
+  'cat C:/x/src/app.ts 2>&1 | head -5',
+  "cat < C:/x/src/app.ts <<'EOF'\ndata\nEOF",
 ];
 
 let failures = 0;
