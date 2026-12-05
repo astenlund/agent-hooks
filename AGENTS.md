@@ -10,7 +10,7 @@ A Claude Code and Codex plugin (`agent-hooks`, published through the `astenlund`
 
 ## Commands
 
-Node 22 or later, built-in modules only; there is no `package.json`, build step or linter. Run every self-test from the repository root after any edit (CI runs the same five on Windows, each as its own step in `.github/workflows/ci.yml`, so a new hook's test needs a step there; `no-sed-in-place.test.mjs` also runs on Linux):
+Node 22 or later, built-in modules only; there is no `package.json`, build step or linter. Run every self-test from the repository root after any edit (CI runs the same six on Windows, each as its own step in `.github/workflows/ci.yml`, so a new hook's test needs a step there; `no-sed-in-place.test.mjs` and `hook-input.test.mjs` also run on Linux):
 
 ```
 node scripts/no-inline-scripts.test.mjs
@@ -18,9 +18,17 @@ node scripts/no-cd-chains.test.mjs
 node scripts/no-sed-in-place.test.mjs
 node scripts/context-warn.test.mjs
 node scripts/package.test.mjs
+node scripts/hook-input.test.mjs
 ```
 
-The three PreToolUse tests are table-driven (`blocked`, `encountered` and `allowed` arrays, where `encountered` holds real commands from session transcripts, paths and identifiers generalized, and an entry is a command string for the Bash tool or a `[command, 'PowerShell']` pair, plus `hosts`, whose entries run the hook with arguments such as `--host codex` and give the expected exit code on Windows and elsewhere, `envelopes` and, in `no-cd-chains` and `no-sed-in-place`, `switches`); `no-sed-in-place` only refuses on Windows, so its test expects every case to pass elsewhere; `context-warn.test.mjs` is a sequence of named `expect` scenarios; `package.test.mjs` checks that the two plugin manifests carry the same version and that `hooks/codex.json` registers the same PreToolUse scripts as `hooks/hooks.json`, each with `--host codex`. The PreToolUse tests fail any `blocked`, `encountered` or `allowed` case slower than two seconds, and none of the tests has a single-case filter. To probe one command, pipe a tool envelope into the hook directly from the Bash tool and read its exit code (2 = blocked, 0 = allowed):
+The three PreToolUse tests are table-driven. Each has these tables:
+
+- `blocked`, `encountered` and `allowed`: commands with the expected verdict. `encountered` holds real commands from session transcripts, with paths and identifiers generalized. An entry is a command string for the Bash tool or a `[command, 'PowerShell']` pair.
+- `hosts`: commands that the test runs with hook arguments such as `--host codex`. Each entry gives the expected exit code on Windows and on other platforms.
+- `envelopes`: malformed or foreign tool envelopes, which the hook must let through.
+- `switches`, in `no-cd-chains` and `no-sed-in-place` only: values of the hook's switch variable.
+
+`no-sed-in-place` only refuses on Windows, so its test expects every case to pass elsewhere. `context-warn.test.mjs` is a sequence of named `expect` scenarios. `package.test.mjs` checks that the two plugin manifests carry the same version and that `hooks/codex.json` registers the same PreToolUse scripts as `hooks/hooks.json`, each with `--host codex`. `hook-input.test.mjs` calls `dialectFor` with explicit platforms, so it checks the dialect of a Codex call on every platform wherever it runs. The PreToolUse tests fail any `blocked`, `encountered` or `allowed` case slower than two seconds, and none of the tests has a single-case filter. To probe one command, pipe a tool envelope into the hook directly from the Bash tool and read its exit code (2 = blocked, 0 = allowed):
 
 ```
 echo '{"tool_name":"Bash","tool_input":{"command":"cd x && ls"}}' | env -u CLAUDE_NO_CD_CHAINS node scripts/no-cd-chains.mjs; echo $?

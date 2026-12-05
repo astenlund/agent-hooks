@@ -19,7 +19,9 @@ jobs:
       - run: node scripts/no-sed-in-place.test.mjs
       - run: node scripts/context-warn.test.mjs
       - run: node scripts/package.test.mjs
-  # no-sed-in-place only refuses on Windows; this job covers its pass-through on Linux.
+      - run: node scripts/hook-input.test.mjs
+  # no-sed-in-place only refuses on Windows; this job covers its pass-through on Linux,
+  # and runs the dialect test there too.
   self-test-linux:
     runs-on: ubuntu-latest
     steps:
@@ -28,3 +30,4 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/no-sed-in-place.test.mjs
+      - run: node scripts/hook-input.test.mjs
