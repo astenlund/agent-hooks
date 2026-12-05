@@ -140,13 +140,14 @@ const blocked = [
   "pwsh -NoProfile -Command 'Write-Host \"C:\\Git\\\"; Get-Date'",
   "pwsh -NoProfile -Command 'Write-Host \"a\\\"; Get-Date'",
   "bash -c 'echo \"a`\"; echo b'",
-  // the same shapes issued through the PowerShell tool, in its dialect
+  // cat or tee fed by a heredoc or herestring that writes a file with a code extension
   "cat <<'EOF' > fix.py\nprint(1)\nEOF",
   'cat >fix.js <<EOF\nconsole.log(1)\nEOF',
   "tee fix.sh <<'EOF'\necho a\nEOF",
   "tee -a run.ps1 > /dev/null <<'EOF'\nWrite-Host a\nEOF",
   "cat 1>> lib/x.test.ts <<'EOF'\ntest()\nEOF",
   'cat > fix.py <<< "print(1)"',
+  // the same shapes issued through the PowerShell tool, in its dialect
   ['node -e "const a = 1; console.log(a)"', 'PowerShell'],
   ['C:\\tools\\node.exe -e "1"', 'PowerShell'],
   ['& "C:\\Python312\\python.exe" -c "print(1)"', 'PowerShell'],
@@ -339,7 +340,7 @@ const allowed = [
 // exit code on Windows, then elsewhere.
 const hosts = [
   ['codex, backtick escape before node -e', 'Write-Host "a`t"; node -e "console.log(1)"', ['--host', 'codex'], 2, 0],
-  ['codex, here-string piped to node', "@'\nconsole.log(1); console.log(2)\n'@ | node -", ['--host', 'codex'], 2, 2],
+  ['codex, here-string piped to node', "@'\nconsole.log(1); console.log(2)\n'@ | node", ['--host', 'codex'], 2, 2],
   ['codex, script run by path', 'Write-Host "a`t"; node C:/Git/x/run.mjs', ['--host', 'codex'], 0, 0],
   ['no host, backtick escape before node -e', 'Write-Host "a`t"; node -e "console.log(1)"', [], 0, 0],
 ];
