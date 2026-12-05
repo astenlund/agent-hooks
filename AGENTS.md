@@ -63,3 +63,8 @@ False refusals the shared parser can still produce, none of them seen in a repla
 - A Bash `case` arm's pattern is parsed as a command, so an arm named like a directory change, as in `case "$a" in status) git status ;; cd) printf x ;; esac`, is read as one.
 - A Bash array literal is parsed as a group of commands, so an element named like a directory change, as in `cmd=(cd "$repo"); printf '%s\n' "${cmd[@]}"`, is read as one.
 - A PowerShell hashtable literal is parsed as a scriptblock, so a key named like a directory change, as in `$aliases = @{ cd = 'Set-Location' }; $aliases.Keys`, is read as one.
+
+Codex gaps found by the pair review of the Codex support (2026-12-05):
+
+- On Codex, a directory change does not carry over to the next shell call, because each call starts in the turn's working directory or in its own `workdir`. The README's reasons for `no-cd-chains`, that a directory change can leave the working directory somewhere unintended and that a bare one restores a drifted directory, therefore hold on Claude Code only. On Codex the hook still enforces the habit of passing full paths; reword the README to say so.
+- A Codex call can name its shell in the `shell` argument of `exec_command`, and on Windows models sometimes choose `bash`, but the hook envelope carries only the command text. The hooks therefore parse every Codex call on Windows as PowerShell, so a Bash-only form such as backtick substitution in such a call is read in the wrong dialect. The hooks cannot fix this unless Codex adds the selected shell to the envelope.
