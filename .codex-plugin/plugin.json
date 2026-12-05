@@ -1,6 +1,6 @@
 {
   "name": "agent-hooks",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Codex hooks for disciplined agent sessions: refuses inline interpreter bodies so scripts are written to files and run by path, refuses a directory change combined with other commands, and refuses an in-place sed edit in text mode on Windows so CRLF files keep their line endings.",
   "author": {
     "name": "Andreas Stenlund"
