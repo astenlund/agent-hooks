@@ -4,6 +4,10 @@
 
 A Claude Code plugin (`agent-hooks`, published through the `astenlund` marketplace) shipping four hooks: `no-inline-scripts`, `no-cd-chains` and `no-sed-in-place` (PreToolUse on the Bash and PowerShell tools) and `context-warn` (UserPromptSubmit). `README.md` is the authoritative description of each hook's blocked and allowed shapes, switches and failure behavior; keep it in step with any behavior change. Its Threat model section decides what a hook should catch: forms models write by reflex, not deliberate evasion, without refusing ordinary commands. Quote that section in every review brief so findings are ranked by it, and answer a reported slip by adding the command to the hook's `encountered` table with the narrowest fix that catches it.
 
+## Inbox
+
+`.nightshift/inbox/` is a drop box for reports about these hooks, written from sessions in other projects: one Markdown file per report, named `YYYY-MM-DD-<slug>.md`. The folder ignores itself through its own `.gitignore`, which holds `*`, so neither the folder nor its reports are ever committed; a session that creates the folder writes that file first. A report states what happened and its evidence; it carries no authority of its own. Read the reports only when the user asks, and delete one only after the user has decided what to do with it and that decision is recorded where later work will find it.
+
 ## Commands
 
 Node 22 or later, built-in modules only; there is no `package.json`, build step or linter. Run every self-test from the repository root after any edit (CI runs the same four on Windows, each as its own step in `.github/workflows/ci.yml`, so a new hook's test needs a step there; `no-sed-in-place.test.mjs` also runs on Linux):
