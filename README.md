@@ -64,7 +64,7 @@ The hook is on by default because models often chain directory changes with othe
 }
 ```
 
-The values `0` and `false` (in any letter case, ignoring surrounding whitespace) turn it off; anything else, or no value, leaves it on.
+The values `0` and `false` (in any letter case, ignoring surrounding whitespace) turn it off; anything else, or no value, leaves it on. On Codex, turn the hook off in `/hooks` instead.
 
 ## no-sed-in-place
 
@@ -80,7 +80,7 @@ The hook is on by default on Windows because shell calls can invoke Git Bash's `
 }
 ```
 
-The values `0` and `false` (in any letter case, ignoring surrounding whitespace) turn it off; anything else, or no value, leaves it on.
+The values `0` and `false` (in any letter case, ignoring surrounding whitespace) turn it off; anything else, or no value, leaves it on. On Codex, turn the hook off in `/hooks` instead.
 
 ## context-warn
 
